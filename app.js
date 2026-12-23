@@ -57,7 +57,7 @@ const hash = s => { let h = 2166136261; for (let i=0;i<s.length;i++){ h ^= s.cha
 function build(){
   const recs = rawRecords.filter(r => r.status!=='rejected' || r.created_by===myUid);
   const nodes = recs.filter(r => r.status!=='rejected').map(r => {
-    const n = {id:r.id, code:r.code, cc:r.scope, kind:r.kind, theme:r.dimension, name:r.name, type:r.type||'', who:r.who||'', what:r.what||'', where:r.where_text||'', when:r.when_text||'', why:r.why||'', refs:Array.isArray(r.refs)?r.refs:[], status:r.status, img:imgUrl(r.image_path)};
+    const n = {id:r.id, code:r.code, cc:r.scope, kind:r.kind, theme:r.dimension, name:r.name, type:r.type||'', who:r.who||'', what:r.what||'', where:r.where_text||'', when:r.when_text||'', why:r.why||'', refs:Array.isArray(r.refs)?r.refs:[], status:r.status, createdBy:r.created_by||null, img:imgUrl(r.image_path)};
     n.r = n.img ? (n.kind==='activity'?17 : n.kind==='profile'?20 : 19) : (n.kind==='activity'?9 : n.kind==='profile'?13 : 11);
     return n;
   });
@@ -293,6 +293,7 @@ function renderPanel(){
     const whoText = n.kind==='profile' ? n.who : n.type;
     el.innerHTML = `
       <button class="btn ghost small" type="button" data-act="back" style="align-self:flex-start">← Back to ${esc(backTo)}</button>
+      ${canEdit(n) ? `<button class="btn ghost small" type="button" data-edit="${esc(n.id)}" style="align-self:flex-start">Edit this entry</button>` : ''}
       ${n.img ? `<img class="pimg" src="${esc(n.img)}" alt="" style="border-color:var(${dm?dm.v:'--muted'})">` : ''}
       <div class="pillrow">
         <span class="chip">${esc(cname(n.cc))}</span>
@@ -437,7 +438,15 @@ sb.auth.onAuthStateChange((event, s) => {
 
 /* ---------- add form ---------- */
 const addDlg = $('add-dlg'), revDlg = $('rev-dlg'), dataDlg = $('data-dlg'), mineDlg = $('mine-dlg');
-let curBlob = null, curPrev = '';
+let curBlob = null, curPrev = '', editId = null, editFrom = null;
+const isStaff = () => !!session && ['reviewer','admin'].includes(myRole);
+const canEdit = n => !!session && (isStaff() || (n.createdBy===myUid && n.status!=='approved'));
+function setMode(edit){
+  const h = document.querySelector('#add-dlg h2'); h.textContent = edit ? 'Edit entry' : 'Add to the map';
+  $('f-submit').textContent = edit ? 'Save changes' : 'Submit for review';
+  ['f-kind','f-country','f-theme'].forEach(id => $(id).disabled = edit);
+  $('f-rel-w').dataset.edit = edit ? '1' : '';
+}
 function setPrev(){ $('f-prev').innerHTML = curPrev ? `<img src="${esc(curPrev)}" alt="Preview of the chosen image">` : ''; }
 function syncForm(){
   const kind = $('f-kind').value, theme = $('f-theme').value, act = kind==='activity', g = !act && theme==='gender';
@@ -445,7 +454,7 @@ function syncForm(){
   $('f-theme-w').hidden = act;
   $('f-type-w').hidden = g;
   $('f-who-w').hidden = !g;
-  $('f-rel-w').hidden = g;
+  $('f-rel-w').hidden = g || !!editId;
   $('f-name-l').textContent = act ? 'Name of the project, policy or agreement' : g ? 'Title of the profile (a region or farming system)' : 'Name of the organisation';
   $('h-who').textContent = g ? h.who : '';
   $('h-who2').textContent = g ? h.extra : (act ? h.who : 'Examples: ' + h.who);
@@ -481,6 +490,7 @@ function addConn(){
 }
 function openAdd(){
   if (!session){ $('signin-dlg').showModal(); return; }
+  editId = null; setMode(false);
   const opts = [...Object.entries(COUNTRIES).map(([k,v]) => [k,v.name]), ['AF','Africa-wide'], ['GL','Global']];
   $('f-country').innerHTML = opts.map(([k,l]) => `<option value="${k}">${l}</option>`).join('');
   const dflt = zc==='RG' ? 'AF' : (zc || 'KE'), dth = zd || 'advisory';
@@ -489,6 +499,23 @@ function openAdd(){
   curBlob = null; curPrev = ''; setPrev(); fillRel();
   $('f-conns').innerHTML = ''; addConn(); $('f-refs').innerHTML = ''; addRef(); syncForm(); say('f-status','');
   $('f-submit').disabled = false;
+  addDlg.showModal();
+}
+function openEdit(id){
+  const r = rawRecords.find(x => x.id===id); if (!r) return;
+  editId = id; setMode(true);
+  const opts = [...Object.entries(COUNTRIES).map(([k,v]) => [k,v.name]), ['AF','Africa-wide'], ['GL','Global']];
+  $('f-country').innerHTML = opts.map(([k,l]) => `<option value="${k}">${l}</option>`).join('');
+  $('add-form').reset();
+  $('f-country').value = r.scope; $('f-kind').value = r.kind==='activity' ? 'activity' : 'actor';
+  if (r.dimension) $('f-theme').value = r.dimension;
+  syncForm();
+  $('f-rel-w').hidden = true;      // connections are not changed when editing
+  $('f-name').value = r.name||''; $('f-type').value = r.type||''; $('f-who').value = r.who||'';
+  $('f-what').value = r.what||''; $('f-where').value = r.where_text||''; $('f-when').value = r.when_text||''; $('f-why').value = r.why||'';
+  curBlob = null; curPrev = imgUrl(r.image_path); setPrev();
+  $('f-refs').innerHTML = ''; (Array.isArray(r.refs) ? r.refs : []).forEach(x => addRef(x.label, x.url)); if (!$('f-refs').children.length) addRef();
+  say('f-status',''); $('f-submit').disabled = false;
   addDlg.showModal();
 }
 function readImg(file){
@@ -526,6 +553,28 @@ $('add-form').addEventListener('submit', async ev => {
   const rels = g ? [] : [...document.querySelectorAll('#f-conns .connrow')].map(r => ({to:r.querySelector('.c-rel').value, role:r.querySelector('.c-role').value})).filter((x,i,a) => x.to && a.findIndex(y => y.to===x.to && y.role===x.role)===i);
   $('f-submit').disabled = true; say('f-status','Saving…');
   let path = null;
+  if (editId){
+    const old = rawRecords.find(x => x.id===editId);
+    try {
+      if (curBlob){
+        path = `${myUid}/${uuid()}.jpg`;
+        const up = await sb.storage.from('node-images').upload(path, curBlob, {contentType:'image/jpeg', upsert:false});
+        if (up.error) throw up.error;
+      }
+      const upd = {name:v('f-name'), type: g ? null : (v('f-type') || null), who: g ? (v('f-who') || null) : null,
+        what: v('f-what') || null, where_text: v('f-where') || null, when_text: v('f-when') || null, why: v('f-why') || null, refs};
+      if (path) upd.image_path = path;
+      if (old && old.status==='rejected' && !isStaff()) upd.status = 'pending';   // resubmitting after a rejection
+      const res = await sb.from('records').update(upd).eq('id', editId).select('id');
+      if (res.error) throw res.error;
+      if (!res.data.length){ if (path) sb.storage.from('node-images').remove([path]); throw new Error('Nothing was saved. You may not have review rights for that country and dimension.'); }
+      if (path && old && old.image_path) sb.storage.from('node-images').remove([old.image_path]);
+      const id = editId; addDlg.close(); toast('Changes saved.');
+      await refresh(); if (revDlg.open) renderReview(); if (mineDlg.open) renderMine();
+      if (selected===id) renderPanel();
+    } catch(e){ say('f-status', niceErr(e)); $('f-submit').disabled = false; }
+    return;
+  }
   try {
     if (curBlob){
       path = `${myUid}/${uuid()}.jpg`;
@@ -556,12 +605,13 @@ function renderMine(){
   $('mine-list').innerHTML = mine.length ? mine.map(r => `
     <div class="rq"><b>${esc(r.name)}</b>
       <span class="muted">${esc(r.code)} · ${esc(cname(r.scope))} · ${r.dimension ? DIMS[r.dimension].label : 'Project or policy'} · <b>${r.status==='pending' ? 'awaiting review' : 'not approved'}</b></span>
-      <div class="dlg-actions"><button class="btn ghost small" type="button" data-del="${esc(r.id)}">Delete</button></div>
+      <div class="dlg-actions"><button class="btn ghost small" type="button" data-edit="${esc(r.id)}">Edit</button><button class="btn ghost small" type="button" data-del="${esc(r.id)}">Delete</button></div>
     </div>`).join('') : '<p class="muted" style="margin:0">You have no entries waiting. Approved entries are on the map.</p>';
 }
 $('mine-btn').onclick = () => { renderMine(); say('m-status',''); mineDlg.showModal(); };
 $('mine-close').onclick = () => mineDlg.close();
 $('mine-list').addEventListener('click', async ev => {
+  if (ev.target.dataset.edit){ openEdit(ev.target.dataset.edit); return; }
   const id = ev.target.dataset.del; if (!id) return;
   if (!confirm('Delete this entry? You can submit it again afterwards.')) return;
   const rec = rawRecords.find(r => r.id===id);
@@ -582,7 +632,7 @@ function renderReview(){
       <span class="muted">${esc(r.code)} · ${esc(cname(r.scope))} · ${esc(lbl(r))}${r.type ? ' · ' + esc(r.type) : ''}${r.created_by===myUid ? ' · your own entry' : ''}</span>
       <span>${esc(r.what)}</span>
       <span class="muted">${(r.refs||[]).map(x => safeUrl(x.url) ? `<a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.label)}</a>` : '').join(' · ')}</span>
-      <div class="dlg-actions"><button class="btn ghost small" type="button" data-rej="${esc(r.id)}">Reject</button><button class="btn small" type="button" data-app="${esc(r.id)}">Approve</button></div>
+      <div class="dlg-actions"><button class="btn ghost small" type="button" data-edit="${esc(r.id)}">Edit</button><button class="btn ghost small" type="button" data-rej="${esc(r.id)}">Reject</button><button class="btn small" type="button" data-app="${esc(r.id)}">Approve</button></div>
     </div>`).join('') : '<p class="muted" style="margin:0">Nothing is waiting for review.</p>';
   $('lnk-list').innerHTML = pl.length ? pl.map(l => {
     const s = l.source, t = l.target;
@@ -595,6 +645,7 @@ $('review-btn').onclick = () => { renderReview(); say('r-status',''); revDlg.sho
 $('rev-close').onclick = () => revDlg.close();
 const NO_RIGHTS = 'Nothing changed. You may not have review rights for that country and dimension.';
 $('rev-list').addEventListener('click', async ev => {
+  if (ev.target.dataset.edit){ openEdit(ev.target.dataset.edit); return; }
   const ap = ev.target.dataset.app, rj = ev.target.dataset.rej, id = ap || rj; if (!id) return;
   let q = sb.from('records').update({status: ap ? 'approved' : 'rejected'}).eq('id', id);
   const {data, error} = await q.select('id');
@@ -650,7 +701,8 @@ $('d-all').onclick = async () => { try { for (const k of Object.keys(VIEWS)){ sa
 }));
 $('panel').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
-  if (b.dataset.node) selectNode(b.dataset.node);
+  if (b.dataset.edit) openEdit(b.dataset.edit);
+  else if (b.dataset.node) selectNode(b.dataset.node);
   else if (b.dataset.act==='add') openAdd();
   else if (b.dataset.act==='back'){
     if (selected){ selected = null; draw(); renderPanel(); }
