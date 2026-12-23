@@ -7,7 +7,7 @@
 <meta name="description" content="Interactive ecosystem map for AI-enabled agricultural advisory in Ethiopia, Kenya, Nigeria and Uganda, with Africa-wide and global players. Open data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -33,6 +33,7 @@
 
 <main class="main">
   <section class="stage-wrap" aria-label="Ecosystem map">
+    <div class="searchbox"><label class="sr-only" for="map-q">Search the map</label><input id="map-q" type="search" placeholder="Search the map by name, place, topic or ID" autocomplete="off"><div id="map-sr" class="sresults" hidden></div></div>
     <div class="qnav" id="qnav1" role="group" aria-label="Zoom to a country or the outer ring"></div>
     <div class="qnav" id="qnav2" role="group" aria-label="Zoom to a dimension"></div>
     <label class="focuslbl" id="focus-w" hidden><input type="checkbox" id="focus-cb" checked> Hide unrelated entries and connections (keeps what is directly connected to this focus)</label>
@@ -183,7 +184,7 @@
 
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

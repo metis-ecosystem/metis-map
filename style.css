@@ -132,3 +132,8 @@ th{position:sticky;top:0;background:var(--soft)}
 
 .focuslbl{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin:6px 2px 0;cursor:pointer}
 .focuslbl input{width:16px;height:16px}
+
+.searchbox{position:relative;margin:0 0 8px}
+.searchbox input{width:100%;padding:10px 12px;border:1px solid var(--line,#ccc);border-radius:10px;font-size:15px}
+.sresults{position:absolute;z-index:20;left:0;right:0;top:100%;margin-top:4px;background:#fff;border:1px solid var(--line,#ccc);border-radius:10px;padding:10px;box-shadow:0 6px 20px rgba(0,0,0,.15);max-height:55vh;overflow:auto}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

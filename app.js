@@ -778,3 +778,24 @@ svg.on('click', () => { if (selected){ selected = null; draw(); renderPanel(); }
 })();
 
 (function(){ const cb = document.getElementById('focus-cb'); if (cb) cb.addEventListener('change', () => { focusOnly = cb.checked; draw(); }); })();
+
+/* ---------- search ---------- */
+(function(){
+  const q = document.getElementById('map-q'), out = document.getElementById('map-sr');
+  if (!q) return;
+  const hay = n => `${n.name} ${n.code||''} ${n.type} ${n.what} ${n.where} ${n.who} ${n.why} ${n.when} ${cname(n.cc)} ${n.theme?DIMS[n.theme].label:'project policy'}`.toLowerCase();
+  function run(){
+    const t = q.value.trim().toLowerCase();
+    if (!t || !graph){ out.hidden = true; out.innerHTML = ''; return; }
+    const words = t.split(/\s+/);
+    const hits = graph.nodes.filter(n => { const h = hay(n); return words.every(w => h.includes(w)); })
+      .sort((a,b) => (b.name.toLowerCase().includes(t)) - (a.name.toLowerCase().includes(t)) || a.name.localeCompare(b.name));
+    out.hidden = false;
+    out.innerHTML = hits.length
+      ? `<p class="muted" style="margin:0 0 6px">${hits.length} found${hits.length>15?', showing 15':''}</p><ul class="list">${hits.slice(0,15).map(n => `<li><button type="button" data-hit="${esc(n.id)}">${esc(n.name)}<small>${esc(cname(n.cc))} · ${n.theme ? DIMS[n.theme].label : 'Project or policy'}${n.type?' · '+esc(n.type):''}</small></button></li>`).join('')}</ul>`
+      : '<p class="muted" style="margin:0">Nothing matches. Try a shorter word.</p>';
+  }
+  q.addEventListener('input', run);
+  q.addEventListener('keydown', ev => { if (ev.key==='Escape'){ q.value=''; run(); } });
+  out.addEventListener('click', ev => { const b = ev.target.closest('[data-hit]'); if (!b) return; selectNode(b.dataset.hit); q.value=''; run(); });
+})();
