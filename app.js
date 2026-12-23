@@ -496,7 +496,7 @@ function openAdd(){
   const dflt = zc==='RG' ? 'AF' : (zc || 'KE'), dth = zd || 'advisory';
   $('add-form').reset();
   $('f-country').value = dflt; $('f-theme').value = dth; $('f-kind').value = 'actor';
-  curBlob = null; curPrev = ''; setPrev(); fillRel();
+  curBlob = null; curPrev = ''; setPrev(); fillRel(); $('f-imgurl').value = '';
   $('f-conns').innerHTML = ''; addConn(); $('f-refs').innerHTML = ''; addRef(); syncForm(); say('f-status','');
   $('f-submit').disabled = false;
   addDlg.showModal();
@@ -513,7 +513,7 @@ function openEdit(id){
   $('f-rel-w').hidden = true;      // connections are not changed when editing
   $('f-name').value = r.name||''; $('f-type').value = r.type||''; $('f-who').value = r.who||'';
   $('f-what').value = r.what||''; $('f-where').value = r.where_text||''; $('f-when').value = r.when_text||''; $('f-why').value = r.why||'';
-  curBlob = null; curPrev = imgUrl(r.image_path); setPrev();
+  curBlob = null; curPrev = imgUrl(r.image_path); setPrev(); $('f-imgurl').value = '';
   $('f-refs').innerHTML = ''; (Array.isArray(r.refs) ? r.refs : []).forEach(x => addRef(x.label, x.url)); if (!$('f-refs').children.length) addRef();
   say('f-status',''); $('f-submit').disabled = false;
   addDlg.showModal();
@@ -538,6 +538,23 @@ $('f-theme').onchange = syncForm; $('f-kind').onchange = syncForm;
 $('f-addconn').onclick = addConn; $('f-addref').onclick = () => addRef();
 $('f-refs').addEventListener('click', ev => { const b = ev.target.closest('.r-del'); if (!b) return; const box = $('f-refs'); if (box.children.length>1) b.closest('.refrow').remove(); else box.querySelectorAll('input').forEach(i => i.value=''); });
 $('f-conns').addEventListener('click', ev => { const b = ev.target.closest('.c-del'); if (!b) return; const box = $('f-conns'); if (box.children.length>1) b.closest('.connrow').remove(); else box.querySelector('.c-rel').value = ''; });
+$('f-imgfetch').onclick = async () => {
+  const u = safeUrl($('f-imgurl').value.trim());
+  if (!u || !u.startsWith('https://')){ say('f-status','Paste a full image address starting with https://'); return; }
+  say('f-status','Fetching the image…');
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
+    const res = await fetch(u, {mode:'cors', credentials:'omit', signal:ctl.signal}); clearTimeout(t);
+    if (!res.ok) throw new Error('status ' + res.status);
+    const blob = await res.blob();
+    if (!/^image\/(png|jpeg|webp)$/.test(blob.type)){ say('f-status','That address is not a PNG, JPEG or WebP picture. Use the direct link to the image file.'); return; }
+    if (blob.size > 8*1024*1024){ say('f-status','That image is too large (over 8 MB).'); return; }
+    const r = await readImg(blob); curBlob = r.blob; curPrev = r.url; setPrev();
+    $('f-img').value = ''; say('f-status','Image copied. Check the preview, then save the entry.', true);
+  } catch(e){
+    say('f-status','Could not copy that image. Many websites do not allow it. Save the picture to your computer and choose it with the file button instead.');
+  }
+};
 $('f-img').onchange = async ev => {
   const f = ev.target.files[0]; curBlob = null; curPrev = ''; setPrev(); if (!f) return;
   if (!/^image\/(png|jpeg|webp)$/.test(f.type)){ say('f-status','Please choose a PNG, JPEG or WebP image.'); ev.target.value=''; return; }
@@ -570,7 +587,7 @@ $('add-form').addEventListener('submit', async ev => {
       if (!res.data.length){ if (path) sb.storage.from('node-images').remove([path]); throw new Error('Nothing was saved. You may not have review rights for that country and dimension.'); }
       if (path && old && old.image_path) sb.storage.from('node-images').remove([old.image_path]);
       const id = editId; addDlg.close(); toast('Changes saved.');
-      await refresh(); if (revDlg.open) renderReview(); if (mineDlg.open) renderMine();
+      await refresh(); if (revDlg.open){ renderReview(); renderApproved(); } if (mineDlg.open) renderMine();
       if (selected===id) renderPanel();
     } catch(e){ say('f-status', niceErr(e)); $('f-submit').disabled = false; }
     return;
@@ -641,7 +658,16 @@ function renderReview(){
       <div class="dlg-actions"><button class="btn ghost small" type="button" data-lrej="${esc(l.id)}">Remove</button><button class="btn small" type="button" data-conf="${esc(l.id)}">Confirm for ${esc(cname(t.cc))}</button></div></div>`;
   }).join('') : '<p class="muted" style="margin:0">No links are waiting.</p>';
 }
-$('review-btn').onclick = () => { renderReview(); say('r-status',''); revDlg.showModal(); };
+function renderApproved(){
+  const q = $('rev-q').value.trim().toLowerCase();
+  const all = rawRecords.filter(r => r.status==='approved' && (!q || `${r.name} ${r.code} ${cname(r.scope)}`.toLowerCase().includes(q)));
+  $('app-list').innerHTML = (all.length ? all.slice(0,50).map(r => `
+    <div class="rq"><div class="row"><b style="flex:1">${esc(r.name)}</b><button class="btn ghost small" type="button" data-edit="${esc(r.id)}">Edit</button></div>
+      <span class="muted">${esc(r.code)} · ${esc(cname(r.scope))} · ${r.dimension ? DIMS[r.dimension].label : 'Project or policy'}</span></div>`).join('') + (all.length>50 ? `<p class="muted" style="margin:0">Showing 50 of ${all.length}. Type to narrow the list.</p>` : '') : '<p class="muted" style="margin:0">No approved entries match.</p>');
+}
+$('rev-q').oninput = renderApproved;
+$('app-list').addEventListener('click', ev => { if (ev.target.dataset.edit) openEdit(ev.target.dataset.edit); });
+$('review-btn').onclick = () => { renderReview(); $('rev-q').value = ''; renderApproved(); say('r-status',''); revDlg.showModal(); };
 $('rev-close').onclick = () => revDlg.close();
 const NO_RIGHTS = 'Nothing changed. You may not have review rights for that country and dimension.';
 $('rev-list').addEventListener('click', async ev => {
@@ -651,7 +677,7 @@ $('rev-list').addEventListener('click', async ev => {
   const {data, error} = await q.select('id');
   if (error){ say('r-status', niceErr(error)); return; }
   if (!data.length){ say('r-status', NO_RIGHTS); return; }
-  await refresh(); renderReview(); say('r-status', ap ? 'Approved. It is now public.' : 'Rejected. The contributor can see it in My entries and delete it.', true);
+  await refresh(); renderReview(); renderApproved(); say('r-status', ap ? 'Approved. It is now public.' : 'Rejected. The contributor can see it in My entries and delete it.', true);
 });
 $('lnk-list').addEventListener('click', async ev => {
   const cf = ev.target.dataset.conf, rm = ev.target.dataset.lrej, id = cf || rm; if (!id) return;

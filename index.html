@@ -7,7 +7,7 @@
 <meta name="description" content="Interactive ecosystem map for AI-enabled agricultural advisory in Ethiopia, Kenya, Nigeria and Uganda, with Africa-wide and global players. Open data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -108,7 +108,8 @@
 
     <div class="field"><label for="f-img">Image for the map (optional)</label>
       <div class="imgrow"><div id="f-prev"></div><input id="f-img" type="file" accept="image/png,image/jpeg,image/webp"></div>
-      <small class="hint">A logo or project image. It is cropped to a square and shown as the node on the public map. Do not upload photos of identifiable people without their consent.</small></div>
+      <div class="refrow" style="grid-template-columns:1fr auto;margin-top:8px"><input id="f-imgurl" type="url" maxlength="400" placeholder="Or paste an image address, https://…" aria-label="Image web address"><button class="btn ghost small" type="button" id="f-imgfetch">Use this address</button></div>
+      <small class="hint">A logo or project image. It is cropped to a square, copied to the map and shown as the node. With an address, use the direct link to the picture itself (it usually ends in .png, .jpg or .webp). Some websites do not allow copying; then save the picture to your computer and choose it above. Only use images you are entitled to use, and do not use photos of identifiable people without their consent.</small></div>
 
     <div class="field" id="f-refs-w">
       <label>Links (optional)</label>
@@ -140,6 +141,9 @@
     <div id="rev-list" style="display:flex;flex-direction:column;gap:8px"></div>
     <h3>Links between countries awaiting confirmation</h3>
     <div id="lnk-list" style="display:flex;flex-direction:column;gap:8px"></div>
+    <h3>Approved entries (edit)</h3>
+    <div class="field"><label for="rev-q">Search by name, ID or country</label><input id="rev-q" type="search" placeholder="Type to search"></div>
+    <div id="app-list" style="display:flex;flex-direction:column;gap:8px"></div>
     <p class="status" id="r-status" role="alert"></p>
     <div class="dlg-actions"><button class="btn ghost" type="button" id="rev-close">Close</button></div>
   </div>
@@ -178,7 +182,7 @@
 
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
