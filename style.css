@@ -129,3 +129,6 @@ th{position:sticky;top:0;background:var(--soft)}
 .rq .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .loading{color:var(--muted);padding:12px 0}
 .bigerr{background:#fff3e8;border:1px solid var(--warn);color:#6b3a0e;border-radius:10px;padding:12px 14px;max-width:70ch}
+
+.focuslbl{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin:6px 2px 0;cursor:pointer}
+.focuslbl input{width:16px;height:16px}

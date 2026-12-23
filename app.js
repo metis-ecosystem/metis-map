@@ -185,6 +185,15 @@ function neighbours(id){
   graph.links.forEach(l => { const a=l.source.id, b=l.target.id; if (a===id||b===id){ s.add(a); s.add(b); } });
   return s;
 }
+let focusOnly = true;
+/* Focus: when a country, dimension or the outer ring is chosen, keep only the entries in that focus plus the entries directly connected to them */
+function focusSet(){
+  if (!focusOnly || !zc) return null;
+  const inFocus = n => zc==='RG' ? isGlobal(n.cc) : (n.cc===zc && (!zd || n.theme===zd));
+  const foc = new Set(graph.nodes.filter(inFocus).map(n => n.id)), keep = new Set(foc);
+  graph.links.forEach(l => { const a=l.source.id, b=l.target.id; if (foc.has(a) || foc.has(b)){ keep.add(a); keep.add(b); } });
+  return {foc, keep};
+}
 const inView = n => !zc || zc==='RG' ? true : n.cc===zc;
 function draw(){
   svg.selectAll('*').remove();
@@ -219,8 +228,11 @@ function draw(){
     }
   });
   const nb = selected ? neighbours(selected) : null;
+  const fsn = focusSet();
+  const vNodes = fsn ? graph.nodes.filter(n => fsn.keep.has(n.id)) : graph.nodes;
+  const vLinks = fsn ? graph.links.filter(l => fsn.foc.has(l.source.id) || fsn.foc.has(l.target.id)) : graph.links;
   const fs = zc==='RG' ? 24 : zd ? 5.5 : 11;
-  svg.append('g').selectAll('path').data(graph.links).join('path')
+  svg.append('g').selectAll('path').data(vLinks).join('path')
     .attr('class', l => `edge ${l.kind==='cross'?'cross':l.kind==='glob'?'glob':''} ${l.status==='proposed'?'proposed':''}`)
     .attr('d', l => l.kind==='cross'
       ? `M${l.source.x},${l.source.y} Q${(l.source.x+l.target.x)*0.15},${(l.source.y+l.target.y)*0.15} ${l.target.x},${l.target.y}`
@@ -228,7 +240,7 @@ function draw(){
     .classed('dim', l => nb && !(nb.has(l.source.id) && nb.has(l.target.id)))
     .classed('ghost-q', l => zc && zc!=='RG' && l.kind==='local' && l.source.cc!==zc)
     .append('title').text(l => `${l.role}${l.kind==='cross' ? (l.status==='proposed' ? ' (awaiting confirmation from the other country)' : ' (confirmed by both countries)') : ''}`);
-  const gn = svg.append('g').selectAll('g').data(graph.nodes).join('g')
+  const gn = svg.append('g').selectAll('g').data(vNodes).join('g')
     .attr('class', n => 'node'+(n.status==='pending'?' pending':'')+(((zd && n.cc===zc && (n.kind==='activity'||n.theme===zd)) || (zc==='RG' && isGlobal(n.cc)) || (nb && nb.has(n.id))) ? ' lab':''))
     .attr('transform', n => `translate(${n.x},${n.y})`)
     .attr('tabindex',0).attr('role','button').attr('aria-label', n => `${n.name}, ${cname(n.cc)}`)
@@ -270,7 +282,13 @@ function selectNode(id){
 }
 
 /* ---------- navigation and panel ---------- */
+function renderFocusToggle(){
+  const w = document.getElementById('focus-w'); if (!w) return;
+  w.hidden = !zc;
+  document.getElementById('focus-cb').checked = focusOnly;
+}
 function renderNav(){
+  renderFocusToggle();
   const n1 = document.getElementById('qnav1'), n2 = document.getElementById('qnav2');
   n1.innerHTML = [[null,'All countries'], ...Object.entries(COUNTRIES).map(([k,v]) => [k,v.name]), ['RG','Africa-wide and global']]
     .map(([k,l]) => `<button class="qbtn" type="button" data-c="${k||''}" aria-pressed="${(zc||null)===k}">${l}</button>`).join('');
@@ -279,6 +297,11 @@ function renderNav(){
 }
 const connections = id => graph.links.filter(l => l.source.id===id || l.target.id===id).map(l => ({other: l.source.id===id ? l.target : l.source, role:l.role, kind:l.kind, status:l.status}));
 const countIn = (c,d) => graph.nodes.filter(n => n.cc===c && n.theme===d).length;
+/* institutions only (actors); tools, projects and profiles are not counted */
+const RDIMS = ['advisory','ai','governance'];
+const instIn = (scopes,d) => graph.nodes.filter(n => scopes.includes(n.cc) && n.kind==='actor' && n.theme===d).length;
+const instTiles = scopes => `<div class="counts">${RDIMS.map(k => `<div class="count" style="background:var(${DIMS[k].t})"><b>${instIn(scopes,k)}</b><span>${DIMS[k].label}</span></div>`).join('')}</div>`;
+const instTotal = scopes => graph.nodes.filter(n => scopes.includes(n.cc) && n.kind==='actor').length;
 const acts = c => graph.nodes.filter(n => n.cc===c && n.kind==='activity');
 const crossCount = c => acts(c).filter(a => new Set(connections(a.id).map(x => x.other.theme).filter(Boolean)).size>1).length;
 const item = n => `<li><button type="button" data-node="${esc(n.id)}">${esc(n.name)}<small>${esc(n.type)}${isGlobal(n.cc)?' · '+cname(n.cc):''}${n.status==='pending'?' · awaiting review':''}</small></button></li>`;
@@ -320,8 +343,11 @@ function renderPanel(){
       <button class="btn ghost small" type="button" data-act="back" style="align-self:flex-start">← All countries</button>
       <h2>Africa-wide and global players</h2>
       <p class="muted" style="margin:0">Organisations and initiatives that shape the regional work but sit above any one country. Lines show which country records they connect to.</p>
-      <h3>Africa-wide (${af.length})</h3><ul class="list">${af.map(item).join('')}</ul>
-      <h3>Global (${gl.length})</h3><ul class="list">${gl.map(item).join('')}</ul>
+      <h3>Africa-wide: ${instTotal(['AF'])} institutions</h3>${instTiles(['AF'])}
+      <ul class="list">${af.map(item).join('')}</ul>
+      <h3>Global: ${instTotal(['GL'])} institutions</h3>${instTiles(['GL'])}
+      <ul class="list">${gl.map(item).join('')}</ul>
+      <p class="muted" style="margin:0">Counts include institutions only. Tools, projects and policies are not counted.</p>
       <button class="btn small" type="button" data-act="add" style="align-self:flex-start">Add an Africa-wide or global player</button>`;
     return;
   }
@@ -355,7 +381,9 @@ function renderPanel(){
     <ul class="list">${Object.keys(COUNTRIES).map(c => `<li><button type="button" data-c="${c}"><b>${esc(cname(c))}</b>
       <span class="mini">${Object.entries(DIMS).map(([k,d]) => `<span><i class="sw" style="background:var(${d.v});width:9px;height:9px"></i> ${d.label} ${countIn(c,k)}</span>`).join('')}</span>
       <small>${acts(c).length} projects and policies, ${crossCount(c)} crossing dimensions</small></button></li>`).join('')}
-      <li><button type="button" data-c="RG"><b>Africa-wide and global</b><small>${graph.nodes.filter(n => isGlobal(n.cc)).length} players</small></button></li></ul>`;
+      <li><button type="button" data-c="RG"><b>Africa-wide and global</b>
+      <span class="mini">${RDIMS.map(k => `<span><i class="sw" style="background:var(${DIMS[k].v});width:9px;height:9px"></i> ${DIMS[k].label} ${instIn(['AF','GL'],k)}</span>`).join('')}</span>
+      <small>${instTotal(['AF','GL'])} institutions (tools not counted)</small></button></li></ul>`;
 }
 
 
@@ -748,3 +776,5 @@ svg.on('click', () => { if (selected){ selected = null; draw(); renderPanel(); }
   await refresh();
   if (fromLink && session){ say('p-status',''); $('setpw-dlg').showModal(); }
 })();
+
+(function(){ const cb = document.getElementById('focus-cb'); if (cb) cb.addEventListener('change', () => { focusOnly = cb.checked; draw(); }); })();

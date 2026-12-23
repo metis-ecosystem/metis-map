@@ -7,7 +7,7 @@
 <meta name="description" content="Interactive ecosystem map for AI-enabled agricultural advisory in Ethiopia, Kenya, Nigeria and Uganda, with Africa-wide and global players. Open data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -35,6 +35,7 @@
   <section class="stage-wrap" aria-label="Ecosystem map">
     <div class="qnav" id="qnav1" role="group" aria-label="Zoom to a country or the outer ring"></div>
     <div class="qnav" id="qnav2" role="group" aria-label="Zoom to a dimension"></div>
+    <label class="focuslbl" id="focus-w" hidden><input type="checkbox" id="focus-cb" checked> Hide unrelated entries and connections (keeps what is directly connected to this focus)</label>
     <div class="stage"><svg id="svg" role="img" aria-label="Circle divided into four quarters, one per country. Each quarter has gender at the centre, advisory and AI around it, and governance on the outside. An outer ring holds Africa-wide and global players."></svg></div>
     <div class="legend">
       <span><i class="sw" style="background:var(--gender-t)"></i>Gender (centre)</span>
@@ -182,7 +183,7 @@
 
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
