@@ -12,12 +12,16 @@ const SCOPES = {AF:'Africa-wide', GL:'Global'};
 const isGlobal = c => c==='AF' || c==='GL';
 const cname = c => c==='RG' ? 'Africa-wide and global' : (COUNTRIES[c] ? COUNTRIES[c].name : SCOPES[c]);
 const ROLES = ['funding','implementation','research','data sharing','regulation','technical support','knowledge exchange'];
+const TO_PROFILE = ['serves','represents'], FROM_PROFILE = ['served by','represented by'];
+const FLIP = {'serves':'served by','served by':'serves','represents':'represented by','represented by':'represents'};
 const DIMS = {
-  gender:    {label:'Gender',     v:'--gender',   t:'--gender-t',   hex:'#8aa100', about:'Women farmers, households, self-help groups, cooperatives and communities. This dimension holds contextual profiles rather than a list of actors, and shows differences across regions and farming systems.'},
+  gender:    {label:'Gender',     v:'--gender',   t:'--gender-t',   hex:'#8aa100', about:'Women farmers, households, self-help groups, cooperatives and communities. This dimension holds contextual profiles rather than a list of actors, and shows differences across regions and farming systems. Each profile can be linked to the services and organisations that serve or represent these women, such as women farmers\' associations.'},
   advisory:  {label:'Advisory',   v:'--advisory', t:'--advisory-t', hex:'#2f9e44', about:'Public extension, NGOs, private providers, researchers, farmer organisations, cooperatives and community-based advisors.'},
   ai:        {label:'AI',         v:'--ai',       t:'--ai-t',       hex:'#0b8a9e', about:'AI researchers, universities, developers, enterprises, grassroots communities, innovation hubs and investors.'},
   governance:{label:'Governance', v:'--gov',      t:'--gov-t',      hex:'#0b5d36', about:'Government, regulators, standards bodies, policy institutions, civil society and development partners, with the strategies and investments they steward.'}
 };
+Object.defineProperty(DIMS,'advisory_ai',{value:{label:'Advisory and AI',v:DIMS.ai.v,t:DIMS.ai.t,hex:DIMS.ai.hex,about:'Services that are both advisory and AI-based, shown on the boundary between the two.'},enumerable:false});
+const inDim = (n,d) => n.theme===d || (!!n.bridge && (d==='advisory'||d==='ai'));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 
@@ -57,7 +61,7 @@ const hash = s => { let h = 2166136261; for (let i=0;i<s.length;i++){ h ^= s.cha
 function build(){
   const recs = rawRecords.filter(r => r.status!=='rejected' || r.created_by===myUid);
   const nodes = recs.filter(r => r.status!=='rejected').map(r => {
-    const n = {id:r.id, code:r.code, cc:r.scope, kind:r.kind, theme:r.dimension, name:r.name, type:r.type||'', who:r.who||'', what:r.what||'', where:r.where_text||'', when:r.when_text||'', why:r.why||'', refs:Array.isArray(r.refs)?r.refs:[], status:r.status, createdBy:r.created_by||null, img:imgUrl(r.image_path)};
+    const n = {id:r.id, code:r.code, cc:r.scope, kind:r.kind, theme:(r.dimension==='advisory_ai' ? (r.kind==='activity' ? null : 'advisory') : r.dimension), bridge:r.dimension==='advisory_ai', name:r.name, type:r.type||'', who:r.who||'', what:r.what||'', where:r.where_text||'', when:r.when_text||'', why:r.why||'', refs:Array.isArray(r.refs)?r.refs:[], status:r.status, createdBy:r.created_by||null, img:imgUrl(r.image_path)};
     n.r = n.img ? (n.kind==='activity'?17 : n.kind==='profile'?20 : 19) : (n.kind==='activity'?9 : n.kind==='profile'?13 : 11);
     return n;
   });
@@ -75,7 +79,8 @@ function build(){
     let sx = 0, sy = 0; ccs.forEach(c => { const w = wedge(c), a = (w.a0+w.a1)/2; sx += Math.cos(a); sy += Math.sin(a); });
     n.ang = (ccs.size && Math.hypot(sx,sy) > 0.6*ccs.size) ? Math.atan2(sy,sx) : -PI/2 + (hash(n.id)*2*PI);
   });
-  const regionOf = n => isGlobal(n.cc) ? BAND[n.cc] : (n.kind==='activity' ? wedge(n.cc) : regionsOf(n.cc)[n.theme]);
+  const bridgeReg = c => { const g = regionsOf(c), am = g.advisory.a1; return {r0:R1, r1:R2, a0:am-0.2, a1:am+0.2}; };
+  const regionOf = n => isGlobal(n.cc) ? BAND[n.cc] : n.bridge ? bridgeReg(n.cc) : (n.kind==='activity' ? wedge(n.cc) : regionsOf(n.cc)[n.theme]);
   const tgt = n => {
     if (isGlobal(n.cc)) return pol((BAND[n.cc].r0+BAND[n.cc].r1)/2, n.ang);
     if (n.kind==='activity'){ const w = wedge(n.cc); return pol(0.52*R, (w.a0+w.a1)/2); }
@@ -158,9 +163,11 @@ function bbox(g){
   const xs = pts.map(p=>p[0]), ys = pts.map(p=>p[1]);
   return {x0:Math.min(...xs), x1:Math.max(...xs), y0:Math.min(...ys), y1:Math.max(...ys)};
 }
-function vb(c,d){
+function vb(c,d,ring){
   if (!c || c==='RG'){ const s = RG1+85; return `${-s} ${-s} ${2*s} ${2*s}`; }
-  const g = d ? regionsOf(c)[d] : wedge(c), b = bbox(g), pad = d ? 22 : 60;
+  let g = d ? regionsOf(c)[d] : wedge(c);
+  if (ring) g = {r0:g.r0, r1:RG1+14, a0:g.a0, a1:g.a1};
+  const b = bbox(g), pad = d ? 22 : 60;
   const size = Math.max(b.x1-b.x0, b.y1-b.y0) + 2*pad, cx = (b.x0+b.x1)/2, cy = (b.y0+b.y1)/2;
   return `${cx-size/2} ${cy-size/2} ${size} ${size}`;
 }
@@ -180,22 +187,43 @@ function clampTo(n, g, m){
 /* ---------- drawing ---------- */
 const svg = d3.select('#svg').attr('viewBox', vb(null,null));
 const nodeColor = n => n.kind==='activity' ? 'var(--muted)' : `var(${DIMS[n.theme].v})`;
+const ringColor = n => n.bridge ? `var(${DIMS.ai.v})` : nodeColor(n);
 function neighbours(id){
   const s = new Set([id]);
   graph.links.forEach(l => { const a=l.source.id, b=l.target.id; if (a===id||b===id){ s.add(a); s.add(b); } });
   return s;
 }
-let focusOnly = true;
+/* Africa-wide and global entries in view are drawn inside the frame of the focused country or dimension, spread along the outer band */
+function dimGeom(){ const g = zd ? regionsOf(zc)[zd==='advisory_ai'?'advisory':zd] : wedge(zc); return g; }
+function ringNodes(){
+  if (!graph || !zc || zc==='RG') return [];
+  const fsn = focusSet();
+  return graph.nodes.filter(n => isGlobal(n.cc) && (!fsn || fsn.keep.has(n.id)));
+}
+function ringShown(){ return ringNodes().length>0; }
+function placeRing(){
+  graph.nodes.forEach(n => { n.dx = n.x; n.dy = n.y; });
+  if (!zc || zc==='RG') return;
+  const g = dimGeom(), lo = g.a0+0.16, hi = g.a1-0.06;
+  ['AF','GL'].forEach(k => {
+    const list = ringNodes().filter(n => n.cc===k).sort((p,q) => p.ang-q.ang);
+    const rr = (BAND[k].r0+BAND[k].r1)/2;
+    list.forEach((n,i) => { const t = list.length===1 ? 0.5 : i/(list.length-1), ang = lo+(hi-lo)*t; [n.dx,n.dy] = pol(rr+((i%2)?10:-10), ang); });
+  });
+}
+const px = n => n.dx!==undefined ? n.dx : n.x, py = n => n.dy!==undefined ? n.dy : n.y;
+let focusOnly = true, curIsProfile = false, lastG = null;
 /* Focus: when a country, dimension or the outer ring is chosen, keep only the entries in that focus plus the entries directly connected to them */
 function focusSet(){
   if (!focusOnly || !zc) return null;
-  const inFocus = n => zc==='RG' ? isGlobal(n.cc) : (n.cc===zc && (!zd || n.theme===zd));
+  const inFocus = n => zc==='RG' ? isGlobal(n.cc) : (n.cc===zc && (!zd || inDim(n,zd)));
   const foc = new Set(graph.nodes.filter(inFocus).map(n => n.id)), keep = new Set(foc);
   graph.links.forEach(l => { const a=l.source.id, b=l.target.id; if (foc.has(a) || foc.has(b)){ keep.add(a); keep.add(b); } });
   return {foc, keep};
 }
 const inView = n => !zc || zc==='RG' ? true : n.cc===zc;
 function draw(){
+  placeRing();
   svg.selectAll('*').remove();
   svg.classed('zoomed', !!zc);
   const defs = svg.append('defs');
@@ -204,7 +232,10 @@ function draw(){
   [['AF',DIMS && '--af-t','Africa-wide'],['GL','--gl-t','Global']].forEach(([k,tok,lab]) => {
     gr.append('path').attr('class','reg').attr('d', sector(BAND[k])).style('fill', `var(${tok})`)
       .on('click', () => goTo(zc==='RG' ? null : 'RG', null)).append('title').text(lab);
-    gr.append('text').attr('class','blabel').attr('x',0).attr('y', -(BAND[k].r0+BAND[k].r1)/2+6).attr('text-anchor','middle').attr('font-size',22)
+  });
+  [['AF','Africa-wide'],['GL','Global']].forEach(([k]) => {
+    const gz = (zc && zc!=='RG') ? dimGeom() : null, lp = gz ? pol(BAND[k].r1-8, gz.a0+0.045) : [0, -(BAND[k].r0+BAND[k].r1)/2+6];
+    gr.append('text').attr('class','blabel').attr('x',lp[0]).attr('y',lp[1]).attr('text-anchor', gz ? 'start' : 'middle').attr('font-size',gz?16:22)
       .text(k==='AF' ? 'Africa-wide' : 'Global');
   });
   Object.keys(COUNTRIES).forEach(c => {
@@ -235,39 +266,40 @@ function draw(){
   svg.append('g').selectAll('path').data(vLinks).join('path')
     .attr('class', l => `edge ${l.kind==='cross'?'cross':l.kind==='glob'?'glob':''} ${l.status==='proposed'?'proposed':''}`)
     .attr('d', l => l.kind==='cross'
-      ? `M${l.source.x},${l.source.y} Q${(l.source.x+l.target.x)*0.15},${(l.source.y+l.target.y)*0.15} ${l.target.x},${l.target.y}`
-      : `M${l.source.x},${l.source.y} L${l.target.x},${l.target.y}`)
+      ? `M${px(l.source)},${py(l.source)} Q${(px(l.source)+px(l.target))*0.15},${(py(l.source)+py(l.target))*0.15} ${px(l.target)},${py(l.target)}`
+      : `M${px(l.source)},${py(l.source)} L${px(l.target)},${py(l.target)}`)
     .classed('dim', l => nb && !(nb.has(l.source.id) && nb.has(l.target.id)))
     .classed('ghost-q', l => zc && zc!=='RG' && l.kind==='local' && l.source.cc!==zc)
     .append('title').text(l => `${l.role}${l.kind==='cross' ? (l.status==='proposed' ? ' (awaiting confirmation from the other country)' : ' (confirmed by both countries)') : ''}`);
   const gn = svg.append('g').selectAll('g').data(vNodes).join('g')
-    .attr('class', n => 'node'+(n.status==='pending'?' pending':'')+(((zd && n.cc===zc && (n.kind==='activity'||n.theme===zd)) || (zc==='RG' && isGlobal(n.cc)) || (nb && nb.has(n.id))) ? ' lab':''))
-    .attr('transform', n => `translate(${n.x},${n.y})`)
+    .attr('class', n => 'node'+(n.status==='pending'?' pending':'')+(((zd && n.cc===zc && (n.kind==='activity'||inDim(n,zd))) || (zc && isGlobal(n.cc)) || (nb && nb.has(n.id))) ? ' lab':''))
+    .attr('transform', n => `translate(${px(n)},${py(n)})`)
     .attr('tabindex',0).attr('role','button').attr('aria-label', n => `${n.name}, ${cname(n.cc)}`)
     .classed('dim', n => nb && !nb.has(n.id))
-    .classed('ghost-q', n => (zc && zc!=='RG' && n.cc!==zc && !isGlobal(n.cc)) || (zd && n.kind!=='activity' && n.theme!==zd && n.cc===zc))
+    .classed('ghost-q', n => (zc && zc!=='RG' && n.cc!==zc && !isGlobal(n.cc)) || (zd && n.kind!=='activity' && !inDim(n,zd) && n.cc===zc))
     .on('click', (ev,n) => { ev.stopPropagation(); selectNode(n.id); })
     .on('keydown', (ev,n) => { if (ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); selectNode(n.id); } });
   gn.each(function(n,i){
-    const g = d3.select(this), col = nodeColor(n);
+    const g = d3.select(this), col = nodeColor(n), rc = ringColor(n);
     if (n.img){
       const id = 'cp'+i;
       const cp = defs.append('clipPath').attr('id',id);
       if (n.kind==='activity') cp.append('rect').attr('x',-n.r).attr('y',-n.r).attr('width',2*n.r).attr('height',2*n.r).attr('rx',5);
       else cp.append('circle').attr('r',n.r);
-      if (n.kind==='activity') g.append('rect').attr('class','ring').attr('x',-n.r-2).attr('y',-n.r-2).attr('width',2*n.r+4).attr('height',2*n.r+4).attr('rx',7).style('stroke',col);
-      else g.append('circle').attr('class','ring').attr('r',n.r+2).style('stroke',col);
+      if (n.kind==='activity') g.append('rect').attr('class','ring').attr('x',-n.r-2).attr('y',-n.r-2).attr('width',2*n.r+4).attr('height',2*n.r+4).attr('rx',7).style('stroke',rc);
+      else g.append('circle').attr('class','ring').attr('r',n.r+2).style('stroke',rc);
       g.append('image').attr('href',n.img).attr('x',-n.r).attr('y',-n.r).attr('width',2*n.r).attr('height',2*n.r).attr('clip-path',`url(#${id})`).attr('preserveAspectRatio','xMidYMid slice');
-    } else if (n.kind==='activity') g.append('rect').attr('class','shape').attr('x',-n.r).attr('y',-n.r).attr('width',2*n.r).attr('height',2*n.r).attr('transform','rotate(45)').style('fill',col);
-    else g.append('circle').attr('class','shape').attr('r',n.r).style('fill',col);
+    } else if (n.kind==='activity') g.append('rect').attr('class','shape').attr('x',-n.r).attr('y',-n.r).attr('width',2*n.r).attr('height',2*n.r).attr('transform','rotate(45)').style('fill',col).style('stroke', n.bridge ? rc : null).style('stroke-width', n.bridge ? 3 : null);
+    else g.append('circle').attr('class','shape').attr('r',n.r).style('fill',col).style('stroke', n.bridge ? rc : null).style('stroke-width', n.bridge ? 3.5 : null);
     g.append('title').text(`${n.name} (${cname(n.cc)})`);
   });
-  gn.append('text').attr('class','nlabel').attr('font-size',fs).attr('text-anchor','middle').attr('y', n => n.r+fs+4)
+  const nfs = n => (isGlobal(n.cc) && zc && zc!=='RG') ? (zd ? 9 : 13) : fs;
+  gn.append('text').attr('class','nlabel').attr('font-size',nfs).attr('text-anchor','middle').attr('y', n => n.r+nfs(n)+4)
     .text(n => n.name.length>26 ? n.name.slice(0,24)+'…' : n.name);
 }
 function animate(){
   const quick = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
-  svg.transition().duration(quick?0:700).ease(d3.easeCubicInOut).attr('viewBox', vb(zc,zd));
+  svg.transition().duration(quick?0:700).ease(d3.easeCubicInOut).attr('viewBox', vb(zc,zd,ringShown()));
 }
 function goTo(c,d){
   zc = c; zd = (c && c!=='RG') ? d : null; selected = null;
@@ -277,7 +309,7 @@ function selectNode(id){
   const n = graph.byId.get(id), target = isGlobal(n.cc) ? 'RG' : n.cc;
   selected = id;
   if (zc!==target){ zc = target; zd = null; }
-  else if (zd && n.kind!=='activity' && n.theme!==zd) zd = null;
+  else if (zd && n.kind!=='activity' && !inDim(n,zd)) zd = null;
   draw(); animate(); renderNav(); renderPanel();
 }
 
@@ -295,11 +327,11 @@ function renderNav(){
   n2.innerHTML = (zc && zc!=='RG') ? [[null,`Whole ${cname(zc)}`,'--muted'], ...Object.entries(DIMS).map(([k,d]) => [k,d.label,d.v])]
     .map(([k,l,v]) => `<button class="qbtn" type="button" data-d="${k||''}" aria-pressed="${(zd||null)===k}"><i style="background:var(${v})"></i>${l}</button>`).join('') : '';
 }
-const connections = id => graph.links.filter(l => l.source.id===id || l.target.id===id).map(l => ({other: l.source.id===id ? l.target : l.source, role:l.role, kind:l.kind, status:l.status}));
-const countIn = (c,d) => graph.nodes.filter(n => n.cc===c && n.theme===d).length;
+const connections = id => graph.links.filter(l => l.source.id===id || l.target.id===id).map(l => ({other: l.source.id===id ? l.target : l.source, role: (l.target.id===id && FLIP[l.role]) ? FLIP[l.role] : l.role, kind:l.kind, status:l.status}));
+const countIn = (c,d) => graph.nodes.filter(n => n.cc===c && n.kind!=='activity' && inDim(n,d)).length;
 /* institutions only (actors); tools, projects and profiles are not counted */
 const RDIMS = ['advisory','ai','governance'];
-const instIn = (scopes,d) => graph.nodes.filter(n => scopes.includes(n.cc) && n.kind==='actor' && n.theme===d).length;
+const instIn = (scopes,d) => graph.nodes.filter(n => scopes.includes(n.cc) && n.kind==='actor' && inDim(n,d)).length;
 const instTiles = scopes => `<div class="counts">${RDIMS.map(k => `<div class="count" style="background:var(${DIMS[k].t})"><b>${instIn(scopes,k)}</b><span>${DIMS[k].label}</span></div>`).join('')}</div>`;
 const instTotal = scopes => graph.nodes.filter(n => scopes.includes(n.cc) && n.kind==='actor').length;
 const acts = c => graph.nodes.filter(n => n.cc===c && n.kind==='activity');
@@ -320,7 +352,7 @@ function renderPanel(){
       ${n.img ? `<img class="pimg" src="${esc(n.img)}" alt="" style="border-color:var(${dm?dm.v:'--muted'})">` : ''}
       <div class="pillrow">
         <span class="chip">${esc(cname(n.cc))}</span>
-        ${dm ? `<span class="chip" style="border-color:var(${dm.v})">${dm.label}</span>` : `<span class="chip">${esc(n.type)}${touched.length>1?' · crosses '+touched.length+' dimensions':''}</span>`}
+        ${n.bridge ? `<span class="chip" style="border-color:var(${DIMS.ai.v})">Advisory and AI${n.kind==='activity' && n.type ? ' · '+esc(n.type) : ''}</span>` : dm ? `<span class="chip" style="border-color:var(${dm.v})">${dm.label}</span>` : `<span class="chip">${esc(n.type)}${touched.length>1?' · crosses '+touched.length+' dimensions':''}</span>`}
         ${n.status==='pending' ? '<span class="chip" style="border-color:var(--warn);color:var(--warn)">Awaiting review</span>' : ''}
       </div>
       <h2>${esc(n.name)}</h2>
@@ -347,12 +379,12 @@ function renderPanel(){
       <ul class="list">${af.map(item).join('')}</ul>
       <h3>Global: ${instTotal(['GL'])} institutions</h3>${instTiles(['GL'])}
       <ul class="list">${gl.map(item).join('')}</ul>
-      <p class="muted" style="margin:0">Counts include institutions only. Tools, projects and policies are not counted.</p>
+      <p class="muted" style="margin:0">Counts include institutions only. Tools, projects and policies are not counted. An institution on the Advisory and AI boundary counts in both.</p>
       <button class="btn small" type="button" data-act="add" style="align-self:flex-start">Add an Africa-wide or global player</button>`;
     return;
   }
   if (zc && zd){
-    const dm = DIMS[zd], items = graph.nodes.filter(n => n.cc===zc && n.theme===zd);
+    const dm = DIMS[zd], items = graph.nodes.filter(n => n.cc===zc && inDim(n,zd));
     el.innerHTML = `
       <button class="btn ghost small" type="button" data-act="back" style="align-self:flex-start">← Back to ${esc(cname(zc))}</button>
       <h2><span class="muted" style="font-weight:400">${esc(cname(zc))} · </span><span style="color:var(${dm.v})">${dm.label}</span></h2>
@@ -369,6 +401,7 @@ function renderPanel(){
       <h2>${esc(cname(zc))}</h2>
       <p class="muted" style="margin:0">Women farmers and their communities sit at the centre, with advisory and AI around them and governance on the outside. Select a dimension to look closer.</p>
       <div class="counts">${Object.entries(DIMS).map(([k,d]) => `<button type="button" class="count" data-d="${k}" style="background:var(${d.t})"><b>${countIn(zc,k)}</b><span>${d.label}</span></button>`).join('')}</div>
+      ${graph.nodes.some(n => n.cc===zc && n.bridge && n.kind!=='activity') ? '<p class="muted" style="margin:0">Institutions on the Advisory and AI boundary count in both.</p>' : ''}
       <p style="margin:0"><b>${a.length}</b> projects, policies and agreements, <b>${crossCount(zc)}</b> of which connect more than one dimension.</p>
       <h3>Projects and policies</h3>
       <ul class="list">${a.map(n => `<li><button type="button" data-node="${esc(n.id)}">${esc(n.name)}<small>${esc(n.type)} · ${connections(n.id).length} connections</small></button></li>`).join('')}</ul>
@@ -472,17 +505,20 @@ const canEdit = n => !!session && (isStaff() || (n.createdBy===myUid && n.status
 function setMode(edit){
   const h = document.querySelector('#add-dlg h2'); h.textContent = edit ? 'Edit entry' : 'Add to the map';
   $('f-submit').textContent = edit ? 'Save changes' : 'Submit for review';
-  ['f-kind','f-country','f-theme'].forEach(id => $(id).disabled = edit);
+  ['f-kind','f-country','f-theme','f-bridge'].forEach(id => $(id).disabled = edit);
   $('f-rel-w').dataset.edit = edit ? '1' : '';
 }
 function setPrev(){ $('f-prev').innerHTML = curPrev ? `<img src="${esc(curPrev)}" alt="Preview of the chosen image">` : ''; }
 function syncForm(){
   const kind = $('f-kind').value, theme = $('f-theme').value, act = kind==='activity', g = !act && theme==='gender';
-  const h = act ? HINTS.activity : HINTS[theme];
+  const h = act ? HINTS.activity : HINTS[theme==='advisory_ai' ? 'advisory' : theme];
   $('f-theme-w').hidden = act;
+  $('f-bridge-w').hidden = !act;
   $('f-type-w').hidden = g;
   $('f-who-w').hidden = !g;
-  $('f-rel-w').hidden = g || !!editId;
+  $('f-rel-w').hidden = !!editId;
+  curIsProfile = g;
+  if (!editId && lastG !== g){ lastG = g; fillRel(g); $('f-conns').innerHTML = ''; addConn(); }
   $('f-name-l').textContent = act ? 'Name of the project, policy or agreement' : g ? 'Title of the profile (a region or farming system)' : 'Name of the organisation';
   $('h-who').textContent = g ? h.who : '';
   $('h-who2').textContent = g ? h.extra : (act ? h.who : 'Examples: ' + h.who);
@@ -501,10 +537,10 @@ function addRef(label='', url=''){
   box.appendChild(row);
 }
 let relOpts = '';
-function fillRel(){
+function fillRel(g){
   const groups = [...Object.keys(COUNTRIES), 'AF', 'GL'];
   relOpts = '<option value="">Choose a record</option>' + groups.map(c => {
-    const rs = rawRecords.filter(r => r.scope===c && r.kind!=='profile' && r.status==='approved');
+    const rs = rawRecords.filter(r => r.scope===c && (g ? r.kind!=='profile' : true) && r.status==='approved');
     return rs.length ? `<optgroup label="${esc(cname(c))}">${rs.map(r => `<option value="${esc(r.id)}">${esc(r.name)}${r.code ? ' (' + esc(r.code) + ')' : ''}</option>`).join('')}</optgroup>` : '';
   }).join('');
 }
@@ -512,13 +548,21 @@ function addConn(){
   const box = $('f-conns'); if (box.children.length >= 10) return;
   const row = document.createElement('div'); row.className = 'connrow';
   row.innerHTML = `<select class="c-rel" aria-label="Connected record">${relOpts}</select>
-    <select class="c-role" aria-label="Relationship">${ROLES.map(r => `<option>${r}</option>`).join('')}</select>
+    <select class="c-role" aria-label="Relationship"></select>
     <button class="btn ghost small c-del" type="button" aria-label="Remove this connection">Remove</button>`;
   box.appendChild(row);
+  const sel = row.querySelector('.c-rel'), rl = row.querySelector('.c-role');
+  const setRoles = () => {
+    const tr = rawRecords.find(x => x.id===sel.value), keep = rl.value;
+    const list = curIsProfile ? FROM_PROFILE : (tr && tr.kind==='profile' ? TO_PROFILE : ROLES);
+    rl.innerHTML = list.map(r => `<option>${r}</option>`).join('');
+    if (list.includes(keep)) rl.value = keep;
+  };
+  sel.addEventListener('change', setRoles); setRoles();
 }
 function openAdd(){
   if (!session){ $('signin-dlg').showModal(); return; }
-  editId = null; setMode(false);
+  editId = null; lastG = null; setMode(false);
   const opts = [...Object.entries(COUNTRIES).map(([k,v]) => [k,v.name]), ['AF','Africa-wide'], ['GL','Global']];
   $('f-country').innerHTML = opts.map(([k,l]) => `<option value="${k}">${l}</option>`).join('');
   const dflt = zc==='RG' ? 'AF' : (zc || 'KE'), dth = zd || 'advisory';
@@ -536,7 +580,8 @@ function openEdit(id){
   $('f-country').innerHTML = opts.map(([k,l]) => `<option value="${k}">${l}</option>`).join('');
   $('add-form').reset();
   $('f-country').value = r.scope; $('f-kind').value = r.kind==='activity' ? 'activity' : 'actor';
-  if (r.dimension) $('f-theme').value = r.dimension;
+  if (r.dimension && r.kind!=='activity') $('f-theme').value = r.dimension;
+  $('f-bridge').checked = r.kind==='activity' && r.dimension==='advisory_ai';
   syncForm();
   $('f-rel-w').hidden = true;      // connections are not changed when editing
   $('f-name').value = r.name||''; $('f-type').value = r.type||''; $('f-who').value = r.who||'';
@@ -593,9 +638,9 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xx
 $('add-form').addEventListener('submit', async ev => {
   ev.preventDefault();
   const v = id => $(id).value.trim();
-  const kind = v('f-kind'), theme = kind==='activity' ? null : v('f-theme'), g = theme==='gender';
+  const kind = v('f-kind'), theme = kind==='activity' ? ($('f-bridge').checked ? 'advisory_ai' : null) : v('f-theme'), g = theme==='gender';
   const refs = [...document.querySelectorAll('#f-refs .refrow')].map(r => ({label:r.querySelector('.r-label').value.trim(), url:safeUrl(r.querySelector('.r-url').value.trim())})).filter(x => x.url).map(x => ({label:(x.label||x.url).slice(0,60), url:x.url.slice(0,400)}));
-  const rels = g ? [] : [...document.querySelectorAll('#f-conns .connrow')].map(r => ({to:r.querySelector('.c-rel').value, role:r.querySelector('.c-role').value})).filter((x,i,a) => x.to && a.findIndex(y => y.to===x.to && y.role===x.role)===i);
+  const rels = [...document.querySelectorAll('#f-conns .connrow')].map(r => ({to:r.querySelector('.c-rel').value, role:r.querySelector('.c-role').value})).filter((x,i,a) => x.to && a.findIndex(y => y.to===x.to && y.role===x.role)===i);
   $('f-submit').disabled = true; say('f-status','Saving…');
   let path = null;
   if (editId){
@@ -783,7 +828,7 @@ svg.on('click', () => { if (selected){ selected = null; draw(); renderPanel(); }
 (function(){
   const q = document.getElementById('map-q'), out = document.getElementById('map-sr');
   if (!q) return;
-  const hay = n => `${n.name} ${n.code||''} ${n.type} ${n.what} ${n.where} ${n.who} ${n.why} ${n.when} ${cname(n.cc)} ${n.theme?DIMS[n.theme].label:'project policy'}`.toLowerCase();
+  const hay = n => `${n.name} ${n.code||''} ${n.type} ${n.what} ${n.where} ${n.who} ${n.why} ${n.when} ${cname(n.cc)} ${n.theme?DIMS[n.theme].label:'project policy'}${n.bridge?' advisory ai both':''}`.toLowerCase();
   function run(){
     const t = q.value.trim().toLowerCase();
     if (!t || !graph){ out.hidden = true; out.innerHTML = ''; return; }
@@ -792,7 +837,7 @@ svg.on('click', () => { if (selected){ selected = null; draw(); renderPanel(); }
       .sort((a,b) => (b.name.toLowerCase().includes(t)) - (a.name.toLowerCase().includes(t)) || a.name.localeCompare(b.name));
     out.hidden = false;
     out.innerHTML = hits.length
-      ? `<p class="muted" style="margin:0 0 6px">${hits.length} found${hits.length>15?', showing 15':''}</p><ul class="list">${hits.slice(0,15).map(n => `<li><button type="button" data-hit="${esc(n.id)}">${esc(n.name)}<small>${esc(cname(n.cc))} · ${n.theme ? DIMS[n.theme].label : 'Project or policy'}${n.type?' · '+esc(n.type):''}</small></button></li>`).join('')}</ul>`
+      ? `<p class="muted" style="margin:0 0 6px">${hits.length} found${hits.length>15?', showing 15':''}</p><ul class="list">${hits.slice(0,15).map(n => `<li><button type="button" data-hit="${esc(n.id)}">${esc(n.name)}<small>${esc(cname(n.cc))} · ${n.bridge ? 'Advisory and AI' : n.theme ? DIMS[n.theme].label : 'Project or policy'}${n.type?' · '+esc(n.type):''}</small></button></li>`).join('')}</ul>`
       : '<p class="muted" style="margin:0">Nothing matches. Try a shorter word.</p>';
   }
   q.addEventListener('input', run);

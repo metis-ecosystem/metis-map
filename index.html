@@ -7,7 +7,7 @@
 <meta name="description" content="Interactive ecosystem map for AI-enabled agricultural advisory in Ethiopia, Kenya, Nigeria and Uganda, with Africa-wide and global players. Open data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -50,6 +50,7 @@
       <span><svg width="14" height="14"><rect x="3" y="3" width="8" height="8" transform="rotate(45 7 7)" fill="var(--muted)"/></svg>Project, policy or agreement</span>
       <span><svg width="26" height="10"><path d="M1 8 Q13 -4 25 8" fill="none" stroke="var(--ink)" stroke-width="2"/></svg>Link between countries</span>
       <span><svg width="26" height="10"><path d="M1 8 Q13 -4 25 8" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 4"/></svg>Awaiting the other country's confirmation</span>
+      <span><svg width="16" height="16"><circle cx="8" cy="8" r="5" fill="var(--advisory)" stroke="var(--ai)" stroke-width="3"/></svg>Teal outline: sits on the boundary between Advisory and AI</span>
       <span>Dashed outline: awaiting review (visible to signed-in users only)</span>
     </div>
   </section>
@@ -93,8 +94,9 @@
         <select id="f-kind"><option value="actor">An organisation, institution or group</option><option value="activity">A project, policy, agreement or investment</option></select></div>
       <div class="field"><label for="f-country">Country or scope</label><select id="f-country"></select></div>
     </div>
+    <div class="field" id="f-bridge-w" hidden><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="f-bridge" style="width:auto;margin-top:3px"> <span>This is both an advisory and an AI service, so show it on the boundary between Advisory and AI</span></label></div>
     <div class="field" id="f-theme-w"><label for="f-theme">Dimension</label>
-      <select id="f-theme"><option value="advisory">Advisory</option><option value="ai">AI</option><option value="governance">Governance</option><option value="gender">Gender (a profile of women farmers and their communities)</option></select></div>
+      <select id="f-theme"><option value="advisory">Advisory</option><option value="ai">AI</option><option value="advisory_ai">Advisory and AI (sits on the boundary between the two)</option><option value="governance">Governance</option><option value="gender">Gender (a profile of women farmers and their communities)</option></select></div>
 
     <div class="field"><label for="f-name"><span class="wtag">Who</span><span id="f-name-l">Name of the organisation</span></label><input id="f-name" required maxlength="160"></div>
     <div class="field" id="f-type-w"><label for="f-type"><span class="wtag">Who</span>Type</label><input id="f-type" maxlength="60" list="type-list"><datalist id="type-list"></datalist></div>
@@ -124,7 +126,7 @@
       <label>Connected to (optional)</label>
       <div id="f-conns" style="display:flex;flex-direction:column;gap:8px"></div>
       <button class="btn ghost small" type="button" id="f-addconn" style="align-self:flex-start">Add another connection</button>
-      <small class="hint" id="h-rel">Connect to as many records as you need, in any country or in the Africa-wide and global ring, and say how each one is related. A link between two countries needs a record in each country and is shown as dashed until a reviewer for the other country confirms it.</small>
+      <small class="hint" id="h-rel">Connect to as many records as you need (for a gender profile, choose the services or organisations that serve or represent these women, such as a women farmers' association), in any country or in the Africa-wide and global ring, and say how each one is related. A link between two countries needs a record in each country and is shown as dashed until a reviewer for the other country confirms it.</small>
     </div>
     <p class="muted" style="margin:0;font-size:14px">Describe organisations and initiatives, not individuals. Do not enter personal contact details, because approved entries are public.</p>
     <p class="status" id="f-status" role="alert"></p>
@@ -184,7 +186,7 @@
 
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="config.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
